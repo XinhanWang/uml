@@ -1,0 +1,250 @@
+@startuml microwave-component-interaction
+' ============================================================
+' 组件接口交互图 (Component Interface Interaction Diagram)
+' 方法学 : COMET - 系统设计阶段
+' 作用   : 以组件 (Component) 为泳道, 展示各组件如何通过
+'          "提供接口/需求接口" 协作完成"加热食物"主流程.
+'          与 microwave-component.uml 静态结构相对应, 本图
+'          强调"组件在运行时如何交互".
+'
+' 接口图例:
+'   IF_UI     : 用户输入 (UserInterface -> CookingController)
+'   IF_HEAT   : 加热控制 (CookingController 暴露)
+'   IF_SAFE   : 安全防护 (SafetyMonitor -> CookingController)
+'   IF_HAL    : 硬件抽象 (HAL -> CookingController / SafetyMonitor)
+'   IF_TIMER  : 计时服务 (TimerService -> CookingController)
+'   IF_LOG    : 日志记录 (LoggerService -> 各组件)
+' ============================================================
+
+title 组件接口交互图 - 微波炉系统 (Microwave Oven Component Interaction)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+skinparam sequence {
+    LifeLineBorderColor #455A64
+    GroupBorderColor    #90A4AE
+    GroupHeaderFontColor #37474F
+    ArrowColor          #000000
+}
+skinparam Note {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+' ============================================================
+' 参与者 (即 microwave-component.uml 中的组件)
+' ============================================================
+actor       "用户\n: User"                       as User
+
+participant "UserInterface\n用户界面组件"        as UI
+participant "CookingController\n主控组件"         as CTRL
+participant "SafetyMonitor\n安全监控组件"         as SAFE
+participant "HAL\n硬件抽象层"                     as HAL
+participant "TimerService\n计时服务组件"          as TIMER
+participant "LoggerService\n日志服务组件"         as LOG
+
+' 内部驱动 (HAL 的子组件, 用于展开典型调用)
+participant "MagnetronDriver\n磁控管驱动"         as DRV_MAG
+participant "DoorManager\n炉门管理"               as DRV_DOOR
+participant "TempSensorDriver\n温度传感驱动"      as DRV_TEMP
+
+' ============================================================
+' 接口契约提示 (左下角注释, 强化"接口装配"语义)
+' ============================================================
+note left of UI
+  提供接口: <<IF_UI>>\n  onKeyEvent(e : KeyEvent)\n  showDisplay(text)
+end note
+
+note right of CTRL
+  提供接口: <<IF_HEAT>>\n  startHeating(food, mode)\n  stopHeating()\n  需求接口: <<IF_UI>>\n  需求接口: <<IF_SAFE>>\n  需求接口: <<IF_HAL>>\n  需求接口: <<IF_TIMER>>\n  需求接口: <<IF_LOG>>
+end note
+
+note right of SAFE
+  提供接口: <<IF_SAFE>>\n  isDoorClosed()\n  lockDoor()\n  emergencyStop()
+end note
+
+note right of HAL
+  提供接口: <<IF_HAL>>\n  startMagnetron(power)\n  stopMagnetron()\n  readTemperature()\n  lockDoor()/unlockDoor()
+end note
+
+note right of TIMER
+  提供接口: <<IF_TIMER>>\n  start(sec), tick(), stop()
+end note
+
+note right of LOG
+  提供接口: <<IF_LOG>>\n  info(msg), warn(msg), error(msg)
+end note
+
+' ============================================================
+' 阶段一: 开/关门与安全检查
+' ============================================================
+== 阶段 1 : 开关门 (Door Open / Close) ==
+
+User  -> UI      : openDoor()
+UI    -> CTRL    : <<IF_UI>> onKeyEvent(Key.DOOR_OPEN)
+CTRL  -> SAFE    : <<IF_SAFE>> isDoorClosed()
+SAFE  -> HAL     : <<IF_HAL>> readDoorState()
+HAL   -> DRV_DOOR: readDoorSwitch()
+DRV_DOOR --> HAL : false (门开)
+HAL   --> SAFE   : false
+SAFE  --> CTRL   : false
+CTRL  -> HAL     : <<IF_HAL>> unlockDoor()
+HAL   -> DRV_DOOR: releaseLatch()
+DRV_DOOR --> HAL : ok
+HAL   --> CTRL   : ok
+CTRL  -> LOG     : <<IF_LOG>> info("door opened")
+CTRL  --> UI     : <<IF_UI>> showDisplay("门已打开")
+UI    --> User   : 内部灯亮起
+
+User  -> UI      : placeFood()
+note right of UI
+  食物放入炉腔 (UI 端不感知)
+end note
+
+User  -> UI      : closeDoor()
+UI    -> CTRL    : <<IF_UI>> onKeyEvent(Key.DOOR_CLOSE)
+CTRL  -> SAFE    : <<IF_SAFE>> isDoorClosed()
+SAFE  -> HAL     : <<IF_HAL>> readDoorState()
+HAL   -> DRV_DOOR: readDoorSwitch()
+DRV_DOOR --> HAL : true (门关)
+HAL   --> SAFE   : true
+SAFE  --> CTRL   : true
+CTRL  -> LOG     : <<IF_LOG>> info("door closed")
+
+' ============================================================
+' 阶段二: 参数输入 (模式 / 时长 / 功率)
+' ============================================================
+== 阶段 2 : 设置参数 (Mode / Duration / Power) ==
+
+User  -> UI      : setDuration(180)  ' 3 分钟
+UI    -> CTRL    : <<IF_UI>> onKeyEvent(Key.TIMER)
+CTRL  -> TIMER   : <<IF_TIMER>> setDuration(180)
+TIMER --> CTRL   : ok
+
+User  -> UI      : setMode(HIGH)
+UI    -> CTRL    : <<IF_UI>> onKeyEvent(Key.MODE)
+CTRL  --> UI     : <<IF_UI>> showDisplay("HIGH 03:00")
+
+User  -> UI      : setPowerLevel(100)  ' 100% 高火
+UI    -> CTRL    : <<IF_UI>> onKeyEvent(Key.POWER)
+CTRL  -> LOG     : <<IF_LOG>> info("params: HIGH 180s 100%")
+
+' ============================================================
+' 阶段三: 启动加热 (主事件步骤 5-6)
+' ============================================================
+== 阶段 3 : 启动加热 (Start Heating) ==
+
+User  -> UI      : pressStart()
+UI    -> CTRL    : <<IF_UI>> onKeyEvent(Key.START)
+
+CTRL  -> SAFE    : <<IF_SAFE>> isSafeToStart(doorClosed=true)
+SAFE  -> HAL     : <<IF_HAL>> readDoorState()
+HAL   -> DRV_DOOR: readDoorSwitch()
+DRV_DOOR --> HAL : true
+HAL   --> SAFE   : true
+SAFE  --> CTRL   : true (可以启动)
+
+CTRL  -> TIMER   : <<IF_TIMER>> start(180)
+TIMER --> CTRL   : ok
+
+CTRL  -> HAL     : <<IF_HAL>> lockDoor()
+HAL   -> DRV_DOOR: engageLatch()
+DRV_DOOR --> HAL : ok
+HAL   --> CTRL   : ok
+
+CTRL  -> HAL     : <<IF_HAL>> startMagnetron(power=100)
+HAL   -> DRV_MAG : energize(power=100)
+DRV_MAG --> HAL  : ok
+HAL   --> CTRL   : ok
+
+CTRL  -> LOG     : <<IF_LOG>> info("heating started, 180s")
+CTRL  --> UI     : <<IF_UI>> showDisplay("COOK 02:59")
+UI    --> User   : 转盘旋转, 内部灯亮
+
+' ============================================================
+' 阶段四: 倒计时 (Tick 循环)
+' ============================================================
+== 阶段 4 : 倒计时 (Countdown) ==
+
+loop 每一秒 (1Hz)
+    TIMER -> CTRL  : <<IF_TIMER>> tick()
+    CTRL  -> HAL   : <<IF_HAL>> readTemperature()
+    HAL   -> DRV_TEMP : readCelsius()
+    DRV_TEMP --> HAL   : 65.2 C
+    HAL   --> CTRL : 65.2 C
+
+    CTRL  -> UI    : <<IF_UI>> showDisplay(remaining)
+    UI    --> User : 更新倒计时显示
+
+    alt 温度越界
+        CTRL -> SAFE : <<IF_SAFE>> triggerEmergencyStop()
+        SAFE -> HAL  : <<IF_HAL>> killPower()
+        HAL  -> DRV_MAG : deenergize()
+        note over CTRL,SAFE
+          见: 控制状态图 - FAULT
+        end note
+    end
+end
+
+' ============================================================
+' 阶段五: 完成 / 暂停 / 异常
+' ============================================================
+== 阶段 5 : 收尾 (Finish / Pause / Fault) ==
+
+alt 主事件步骤 7 - 倒计时归零 (countdownExpired)
+    TIMER -> CTRL  : <<IF_TIMER>> tick() [remaining == 0]
+    CTRL  -> HAL   : <<IF_HAL>> stopMagnetron()
+    HAL   -> DRV_MAG : deenergize()
+    DRV_MAG --> HAL  : ok
+    HAL   --> CTRL   : ok
+    CTRL  -> TIMER  : <<IF_TIMER>> stop()
+    TIMER --> CTRL  : ok
+    CTRL  -> HAL    : <<IF_HAL>> unlockDoor()
+    HAL   -> DRV_DOOR : releaseLatch()
+    DRV_DOOR --> HAL : ok
+    HAL   --> CTRL   : ok
+    CTRL  -> LOG    : <<IF_LOG>> info("heating completed")
+    CTRL  --> UI    : <<IF_UI>> showDisplay("完成")
+    CTRL  --> UI    : <<IF_UI>> beep(pattern=END)
+    UI    --> User  : 蜂鸣提示, 灯灭
+else 分事件 6.1 - 用户按"暂停/取消"
+    User  -> UI     : pressPauseCancel()
+    UI    -> CTRL   : <<IF_UI>> onKeyEvent(Key.PAUSE)
+    CTRL  -> HAL    : <<IF_HAL>> stopMagnetron()
+    HAL   -> DRV_MAG : deenergize()
+    DRV_MAG --> HAL  : ok
+    CTRL  -> TIMER  : <<IF_TIMER>> pause()
+    TIMER --> CTRL  : ok
+    CTRL  -> HAL    : <<IF_HAL>> unlockDoor()
+    CTRL  -> LOG    : <<IF_LOG>> info("paused")
+    note over CTRL
+      状态: COOKING -> PAUSED
+    end note
+else 分事件 6.2 - 加热中强开炉门
+    User  -> UI     : openDoor()
+    UI    -> CTRL   : <<IF_UI>> onKeyEvent(Key.DOOR_OPEN)
+    CTRL  -> SAFE   : <<IF_SAFE>> emergencyStop()
+    SAFE  -> HAL    : <<IF_HAL>> killPower()   ' 毫秒级切断
+    HAL   -> DRV_MAG : deenergize()
+    HAL   -> DRV_DOOR: readDoorSwitch()
+    DRV_DOOR --> HAL  : false
+    HAL   --> SAFE    : false
+    SAFE  --> CTRL    : stopped
+    CTRL  -> TIMER   : <<IF_TIMER>> pause()
+    CTRL  -> LOG     : <<IF_LOG>> warn("door forced open")
+    note over CTRL
+      状态: COOKING -> PAUSED
+      (关门+启动后可恢复)
+    end note
+end
+
+@enduml

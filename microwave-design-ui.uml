@@ -1,0 +1,110 @@
+@startuml microwave-design-ui
+' ============================================================
+' 设计类图 - UI 子系统
+' 职责   : 处理用户输入、显示信息、声音提示
+' 详见   : microwave-design-main.uml (顶层)
+' ============================================================
+
+title UI 子系统 - 控制面板类图
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    AttributeFontColor #000000
+    MethodFontColor    #000000
+}
+skinparam ArrowColor #000000
+skinparam InterfaceBackgroundColor #FFFDE7
+skinparam EnumBackgroundColor      #F1F8E9
+
+' ============================================================
+' 接口
+' ============================================================
+interface "IUserInput\n用户输入接口" as IInput {
+    + registerKeyEvent(key : Key, listener : IKeyListener) : void
+    + readKeypad() : KeyEvent
+}
+
+' ============================================================
+' 枚举
+' ============================================================
+enum Key <<enum>> {
+    POWER
+    START
+    STOP
+    TIMER_UP
+    TIMER_DOWN
+    LOCK
+    VOLUME_UP
+    VOLUME_DOWN
+    MODE
+}
+
+' ============================================================
+' 类
+' ============================================================
+class "KeyEvent\n按键事件" as KeyEvent {
+    - key : Key
+    - timestamp : long
+    - pressed : boolean
+    + KeyEvent(key : Key, pressed : boolean)
+    + getKey() : Key
+    + isPressed() : boolean
+}
+
+class "Display\n显示屏" as Display {
+    - brightness : int = 80
+    - currentText : String = ""
+    - isBacklit : boolean = true
+    + show(text : String) : void
+    + clear() : void
+    + setBrightness(level : int) : void
+    + getBrightness() : int
+}
+
+class "Buzzer\n蜂鸣器" as Buzzer {
+    - volume : int = 5
+    - frequency : Hz = 2500
+    - enabled : boolean = true
+    + beep(durationMs : int) : void
+    + playPattern(pattern : int[]) : void
+    + setVolume(level : int) : void
+    + getVolume() : int
+    + {static} generateBeepSequence() : int[]
+}
+
+class "ControlPanel\n控制面板" as ControlPanel {
+    - display : Display
+    - buzzer : Buzzer
+    - keys : Key[]
+    - listeners : List<IKeyListener>
+    + ControlPanel(display : Display, buzzer : Buzzer)
+    + onKeyEvent(e : KeyEvent) : void
+    + addListener(l : IKeyListener) : void
+    + removeListener(l : IKeyListener) : void
+    + getDisplay() : Display
+    + getBuzzer() : Buzzer
+}
+
+class "IKeyListener\n按键监听者" as IKeyListener {
+    + onKeyEvent(e : KeyEvent) : void
+}
+
+' ============================================================
+' 关系
+' ============================================================
+ControlPanel ..|> IInput
+ControlPanel "1" o-- "1" Display
+ControlPanel "1" o-- "1" Buzzer
+ControlPanel ..> IKeyListener   : 通知 >
+ControlPanel ..> KeyEvent       : 创建 >
+KeyEvent      ..> Key           : 取值 >
+
+@enduml

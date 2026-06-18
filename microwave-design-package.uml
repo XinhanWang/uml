@@ -1,0 +1,78 @@
+@startuml microwave-design-package
+' ============================================================
+' Design Package Diagram - Microwave Oven System
+' Simplified version: Only folder-style packages and dependency arrows
+' ============================================================
+
+title Design Package Diagram - Microwave Oven System
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 80
+skinparam ranksep 80
+skinparam arrowDirection Reverse
+
+' ---- Style (white bg, black borders, minimal) ----
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+}
+skinparam ArrowColor #000000
+skinparam rectangle {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+}
+
+' ============================================================
+' Packages (Folders)
+' ============================================================
+package "oven" as PKG_OVEN
+package "control" as PKG_CTRL
+package "ui" as PKG_UI
+package "safety" as PKG_SAFETY
+package "hal" as PKG_HAL
+package "service" as PKG_SVC
+package "domain" as PKG_DOMAIN
+package "util" as PKG_UTIL
+
+' ============================================================
+' Dependencies
+' ============================================================
+PKG_OVEN  ..> PKG_CTRL    : «use»
+PKG_OVEN  ..> PKG_UI      : «use»
+PKG_OVEN  ..> PKG_SAFETY  : «use»
+PKG_OVEN  ..> PKG_HAL     : «use»
+PKG_OVEN  ..> PKG_SVC     : «use»
+PKG_OVEN  ..> PKG_DOMAIN  : «import»
+
+PKG_CTRL  ..> PKG_UI      : «use»
+PKG_CTRL  ..> PKG_SAFETY  : «use»
+PKG_CTRL  ..> PKG_SVC     : «use»
+PKG_CTRL  ..> PKG_DOMAIN  : «import»
+PKG_CTRL  ..> PKG_UTIL    : «access»
+
+PKG_SAFETY ..> PKG_CTRL   : «use»
+PKG_SAFETY ..> PKG_UTIL   : «access»
+
+PKG_SVC    ..> PKG_SAFETY : «use»
+PKG_SVC    ..> PKG_HAL    : «use»
+PKG_SVC    ..> PKG_UTIL   : «access»
+
+PKG_HAL    ..> PKG_UTIL   : «access»
+PKG_UI     ..> PKG_UTIL   : «access»
+
+PKG_DOMAIN ..> PKG_CTRL   : «import»
+
+' ============================================================
+' Legend
+' ============================================================
+legend right
+  |= Stereotype |= Meaning |
+  | «use»    | Direct usage of the target's elements |
+  | «import» | Public merge of the target's namespace |
+  | «access» | Private merge (not re-exported) |
+endlegend
+
+@enduml

@@ -1,0 +1,177 @@
+@startuml microwave-deployment
+' ============================================================
+' 系统部署图 (Deployment Diagram) - 微波炉系统
+' 方法学 : COMET - 系统设计阶段
+' 作用   : 描述系统的物理拓扑: 节点(设备/执行环境)、构件(制品)
+'          部署到节点的关系以及节点之间的通信路径.
+' 风格   : 与既有图保持一致, 白底黑框, 极简, Microsoft YaHei
+' ============================================================
+
+title 系统部署图 - 微波炉系统 (Microwave Oven Deployment Diagram)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 70
+skinparam ranksep 55
+
+' ---- 样式 ----
+skinparam node {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    FontStyle       normal
+}
+skinparam artifact {
+    BackgroundColor #F1F8E9
+    BorderColor     #000000
+}
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+}
+skinparam ArrowColor #000000
+skinparam stereotypeCBackgroundColor #F5F5F5
+
+left to right direction
+
+' ============================================================
+' 1. 外部环境节点
+' ============================================================
+node "市电电网\nAC 220V / 50Hz" as NODE_AC {
+    artifact "AC Plug\n交流插头" as ART_AC
+}
+
+node "用户\nUser" as NODE_USER {
+    actor "家庭用户" as ACTOR_USER
+    actor "维修技师" as ACTOR_TECH
+}
+
+' ============================================================
+' 2. 微波炉主控节点 (嵌入式设备)
+' ============================================================
+node "MicrowaveOven Appliance\n微波炉整机" as NODE_MW {
+
+    ' --- 2.1 主控板 (嵌入式处理节点) ---
+    node "Main Control Board\n主控板 (STM32F407)" as NODE_MCU {
+        artifact "firmware.bin\n控制固件" as FW_BIN
+        artifact "config.json\n出厂配置" as CFG_BIN
+        artifact "faultlog.db\n故障日志库" as LOG_DB
+
+        ' --- 应用层组件 (Application Layer) ---
+        component "CookingController\n主控组件" as CMP_CTRL
+        component "SafetyMonitor\n安全监控组件" as CMP_SAFE
+        component "DiagnosticAgent\n诊断代理组件" as CMP_DIAG
+        component "FirmwareUpdater\n固件升级组件" as CMP_FW
+        component "UserInterface\n用户界面组件" as CMP_UI
+
+        ' --- 服务层组件 (Service Layer) ---
+        component "LoggerService\n日志服务组件" as CMP_LOG
+        component "TimerService\n计时服务组件" as CMP_TIMER
+        component "HistoryService\n历史服务组件" as CMP_HIST
+
+        ' --- 硬件抽象层 (HAL) 与片内外设驱动 ---
+        component "HAL\n硬件抽象层" as CMP_HAL
+        component "DisplayDriver\n显示驱动" as DRV_LCD
+        component "KeypadDriver\n按键扫描" as DRV_KEY
+        component "BuzzerDriver\n蜂鸣驱动" as DRV_BUZ
+    }
+
+    ' --- 2.2 存储器节点 ---
+    node "External Flash\n外部 Flash (W25Q64, 8MB)" as NODE_FLASH {
+        artifact "firmware.staged\n待升级固件" as FW_STAGED
+        artifact "history.bin\n烹饪历史" as HIST_BIN
+    }
+
+    node "RTC + Backup SRAM\n实时时钟+掉电保持" as NODE_RTC {
+        artifact "rtc.cfg\n时间与闹钟配置" as RTC_CFG
+    }
+
+    ' --- 2.3 人机交互节点 (单芯片方案: 仅有物理硬件) ---
+    node "HMI Panel\n人机交互面板" as NODE_HMI {
+        node "<<device>>\nLCD裸屏\n(FSMC/8080 接口)" as HW_LCD
+        node "<<device>>\nKeypad Matrix\n按键矩阵" as HW_KEY
+        node "<<device>>\nBuzzer\n蜂鸣器" as HW_BUZ
+        artifact "lcd-ui.bin\n显示字库" as LCD_FONT
+    }
+
+    ' --- 2.4 传感器节点 ---
+    node "Sensor Pack\n传感器组" as NODE_SENSOR {
+        component "DoorManager\n炉门管理(DoorSensor Drv)" as DRV_DOOR
+        component "TempSensorDriver\n温度传感驱动" as DRV_TEMP
+    }
+
+    ' --- 2.5 功率驱动节点 ---
+    node "Power & Drive Board\n功率驱动板" as NODE_PWR {
+        component "MagnetronDriver\n磁控管驱动" as DRV_MAG
+        component "TurntableDriver\n转盘驱动" as DRV_TURN
+        component "LampDriver\n照明灯驱动" as DRV_LAMP
+        component "PowerManager\n电源管理" as DRV_PWR
+    }
+
+    ' --- 2.6 执行器 (物理设备) ---
+    node "Actuators & Loads\n执行器与负载" as NODE_LOAD {
+        node "<<device>>\nMagnetron\n磁控管" as HW_MAG
+        node "<<device>>\nTurntable Motor\n转盘电机" as HW_TURN
+        node "<<device>>\nInterior Lamp\n内腔灯" as HW_LAMP
+        node "<<device>>\nDoor Latch\n门锁机构" as HW_LATCH
+    }
+}
+
+' ============================================================
+' 3. 制品 -> 节点的部署关系
+' ============================================================
+FW_BIN    ..> NODE_MCU   : 烧录到 >
+CFG_BIN   ..> NODE_MCU   : 烧录到 >
+LOG_DB     ..> NODE_MCU   : 存储于 >
+FW_STAGED ..> NODE_FLASH : 暂存于 >
+HIST_BIN  ..> NODE_FLASH : 追加到 >
+RTC_CFG   ..> NODE_RTC   : 写入 >
+LCD_FONT  ..> NODE_HMI   : 加载到 >
+
+' ============================================================
+' 4. 节点间通信路径 (Communication Path)
+' ============================================================
+NODE_MCU    -- NODE_HMI    : FSMC/GPIO\n(裸屏/按键/蜂鸣)
+NODE_MCU    -- NODE_SENSOR : GPIO/ADC\n(门/温度)
+NODE_MCU    -- NODE_PWR    : GPIO/PWM\n(光耦隔离)
+NODE_MCU    -- NODE_FLASH  : SPI\n(高速存储)
+NODE_MCU    -- NODE_RTC    : I2C\n(时钟同步)
+NODE_PWR    -- HW_MAG      : 高压直流\n(KV级 / 整流升压)
+NODE_PWR    -- HW_TURN     : 直流供电\n(转盘电机)
+NODE_PWR    -- HW_LAMP     : 直流供电\n(内腔灯)
+NODE_PWR    -- HW_LATCH    : 直流供电\n(门锁机构)
+NODE_AC     -- NODE_PWR    : AC 220V\n(整流/降压)
+NODE_USER   -- NODE_MW     : 物理操作\n(按键/放取食物)
+NODE_USER   -- NODE_HMI    : 直接操作
+
+' ============================================================
+' 5. 注释
+' ============================================================
+note right of NODE_MCU
+  嵌入式运行环境 (单芯片方案)
+  - CPU : ARM Cortex-M4 @ 168MHz
+  - RAM : 192KB
+  - OS  : FreeRTOS
+  部署组件:
+  - 应用层: CookingController, SafetyMonitor,
+            DiagnosticAgent, FirmwareUpdater, UserInterface
+  - 服务层: LoggerService, TimerService, HistoryService
+  - HAL  : 硬件抽象层
+  - 片内外设驱动: Display / Keypad / Buzzer
+end note
+
+note bottom of NODE_PWR
+  功率板提供:
+  - 磁控管高压整流 (KV级)
+  - 电机 PWM
+  - 灯开关
+  与主控板通过光耦隔离
+end note
+
+note left of NODE_AC
+  外部市电
+  经过 EMI 滤波后接入电源模块
+end note
+
+@enduml

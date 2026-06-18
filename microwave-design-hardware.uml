@@ -1,0 +1,102 @@
+@startuml microwave-design-hardware
+' ============================================================
+' 设计类图 - 硬件驱动子系统
+' 职责   : 磁控管、转盘、照明灯、电源、计时器等硬件驱动
+' 详见   : microwave-design-main.uml (顶层)
+' ============================================================
+
+title 硬件驱动子系统 - 硬件类图
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    AttributeFontColor #000000
+    MethodFontColor    #000000
+}
+skinparam ArrowColor #000000
+skinparam InterfaceBackgroundColor #FFFDE7
+skinparam EnumBackgroundColor      #F1F8E9
+
+' ============================================================
+' 枚举
+' ============================================================
+enum LampState <<enum>> {
+    OFF
+    ON_WHILE_OPEN
+    ON_WHILE_HEATING
+}
+
+' ============================================================
+' 类
+' ============================================================
+class "Magnetron\n磁控管" as Magnetron {
+    - maxPower : Watt = 800
+    - currentPower : Watt = 0
+    - on : boolean = false
+    - duty : double = 0.0
+    + turnOn(power : Watt) : void
+    + turnOff() : void
+    + setDutyCycle(d : double) : void
+    + getCurrentPower() : Watt
+    + isOn() : boolean
+}
+
+class "Turntable\n转盘" as Turntable {
+    - motor : Motor
+    - rotating : boolean = false
+    - rpm : int = 6
+    + start() : void
+    + stop() : void
+    + isRotating() : boolean
+    + setRpm(r : int) : void
+}
+
+class "Motor\n直流电机" as Motor {
+    - pwmChannel : int
+    - duty : double = 0.0
+    + setDuty(d : double) : void
+    + stop() : void
+}
+
+class "InteriorLamp\n内部照明灯" as Lamp {
+    - state : LampState = OFF
+    + setState(s : LampState) : void
+    + getState() : LampState
+    + isOn() : boolean
+}
+
+class "PowerSupply\n电源模块" as Power {
+    - acIn : Volt = 220
+    - dcOut : Volt = 12
+    - on : boolean = false
+    + powerOn() : void
+    + powerOff() : void
+    + getDcVoltage() : Volt
+    + isOn() : boolean
+}
+
+class "Timer\n计时器" as Timer {
+    - remainingMs : long
+    - ticking : boolean = false
+    + start(durationMs : long) : void
+    + pause() : void
+    + resume() : void
+    + stop() : void
+    + isExpired() : boolean
+    + getRemainingMs() : long
+}
+
+' ============================================================
+' 关系
+' ============================================================
+Turntable "1" o-- "1" Motor
+Lamp ..> LampState
+
+@enduml

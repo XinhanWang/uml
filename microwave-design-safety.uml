@@ -1,0 +1,92 @@
+@startuml microwave-design-safety
+' ============================================================
+' 设计类图 - 安全防护子系统
+' 职责   : 炉门控制、门锁机构、温度监控、紧急停止
+' 详见   : microwave-design-main.uml (顶层)
+' ============================================================
+
+title 安全防护子系统 - 门与安全类图
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    AttributeFontColor #000000
+    MethodFontColor    #000000
+}
+skinparam ArrowColor #000000
+skinparam InterfaceBackgroundColor #FFFDE7
+skinparam EnumBackgroundColor      #F1F8E9
+
+' ============================================================
+' 接口
+' ============================================================
+interface "ISafetyGuard\n安全防护接口" as ISafety {
+    + isDoorClosed() : boolean
+    + lockDoor() : void
+    + unlockDoor() : void
+    + emergencyStop() : void
+}
+
+' ============================================================
+' 类
+' ============================================================
+class "Door\n炉门" as Door {
+    - isOpen : boolean = false
+    - isLocked : boolean = false
+    - sensorPin : GpioPin
+    - latch : DoorLatch
+    + open() : boolean
+    + close() : void
+    + lock() : void
+    + unlock() : void
+    + isDoorOpen() : boolean
+    + isDoorLocked() : boolean
+    + registerStateChangeListener(l : IDoorStateListener) : void
+}
+
+class "DoorLatch\n门锁机构" as DoorLatch {
+    - actuator : GpioPin
+    + engage() : void
+    + release() : void
+    + isEngaged() : boolean
+}
+
+class "IDoorStateListener\n门状态监听者" as IDoorListener {
+    + onDoorStateChanged(open : boolean) : void
+}
+
+class "SafetyGuard\n安全防护" as SafetyGuard {
+    - door : Door
+    - tempSensor : TemperatureSensor
+    - emergencyStop : boolean = false
+    + onTick(state : OvenState) : boolean
+    + isSafeToStart(doorClosed : boolean) : boolean
+    + triggerEmergencyStop() : void
+    + isEmergencyStopped() : boolean
+}
+
+class "TemperatureSensor\n温度传感器" as TempSensor {
+    - currentC : double
+    - thresholdC : double = 90.0
+    + readCelsius() : double
+    + isOverThreshold() : boolean
+    + calibrate() : void
+}
+
+' ============================================================
+' 关系
+' ============================================================
+Door ..|> ISafety
+Door "1" *-- "1" DoorLatch
+SafetyGuard "1" --> "1" Door
+SafetyGuard "1" --> "1" TemperatureSensor
+Door         ..> IDoorListener  : 通知 >
+
+@enduml

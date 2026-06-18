@@ -1,0 +1,170 @@
+@startuml microwave-system-sequence
+' ============================================================
+' 系统序列图 (System Sequence Diagram, SSD)
+' 目标用例: 加热食物 (Heat Food)
+' ============================================================
+
+title 系统序列图 - 加热食物 (Heat Food)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+
+skinparam Actor {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+skinparam SequenceLifeLineBorderColor #455A64
+skinparam SequenceGroupBorderColor    #90A4AE
+skinparam SequenceGroupHeaderFontColor #37474F
+
+actor "用户\n: User"             as User
+participant "微波炉系统\n: MicrowaveSystem" as System
+
+' ============================================================
+' 主事件序列 步骤 1-2: 拉开炉门 -> 放入食物
+' ============================================================
+User  -> System : openDoor()
+System --> User   : doorOpened()
+
+User  -> System : placeFood(food : Food)
+note right of System
+  食物放于炉腔, 准备关闭炉门。
+end note
+
+' ============================================================
+' 主事件序列 步骤 2: 关闭炉门 -> 系统检测闭合, 解除锁定
+' ============================================================
+User  -> System : closeDoor()
+System --> User   : doorClosed() / safetyLocked()
+
+' ============================================================
+' 主事件序列 步骤 3-4: 选择加热模式/时长与功率
+' ============================================================
+alt 分事件 3.1 - 使用预设快捷键
+    User  -> System : pressShortcut(key : ShortcutKey)
+    System --> User   : parametersAutoSet()
+    note right of System
+      跳过主事件步骤 4(选择功率), 直接进入步骤 5(按启动)。
+    end note
+else 主事件步骤 3 - 手动设置
+    User  -> System : setHeatingMode(mode : HeatingMode)
+    System --> User   : modeSet()
+    
+    ' 【优化】输入时长是必选步骤，直接作为主序列，移除不规范的 alt
+    User  -> System : setDuration(seconds : Integer)
+    System --> User   : durationSet()
+    
+    opt 主事件步骤 4 - 选择功率 (可选)
+        User  -> System : setPowerLevel(level : PowerLevel)
+        System --> User   : powerSet()
+    end
+end
+
+' ============================================================
+' 主事件序列 步骤 5: 按下"启动/开始"按钮
+' ============================================================
+alt 分事件 5.1 - 启动前未设置参数
+    User  -> System : pressStart()
+    System --> User   : playErrorTone()
+    System --> User   : displayPrompt("请输入时间")
+    note right of System
+      不执行加热, 保持待机。
+    end note
+else 主事件步骤 5 - 参数正常, 启动加热
+    User  -> System : pressStart()
+
+    ' ============================================================
+    ' 主事件序列 步骤 6: 系统启动加热
+    ' ============================================================
+    System --> User   : heatingStarted()
+    note right of System
+      (系统内部, 黑盒, COMET 规范):
+      1. 锁定炉门
+      2. 点亮内部照明灯
+      3. 启动转盘
+      4. 启动微波磁控管
+      5. 开始倒计时加热
+    end note
+
+    ' ============================================================
+    ' 分事件 6.1: 加热中按暂停/取消按钮 (完全符合规范)
+    ' ============================================================
+    opt 分事件 6.1 - 用户按"暂停/取消"
+        User  -> System : pressPauseCancel()
+        System --> User   : heatingPaused()
+        note right of System
+          磁控管断电, 计时暂停, 转盘停止, 炉门解锁。
+        end note
+        alt 分事件 6.1.2 - 用户按"启动"恢复
+            User  -> System : pressStart()
+            System --> User   : heatingResumed()
+        else 分事件 6.1.3 - 用户再按"暂停/取消" (取消加热, 跳出主流程)
+            User  -> System : pressPauseCancel()
+            System --> User   : heatingCancelled()
+            ' 【优化】取消属于流程终止, 用 break 跳出主加热流程,
+            ' 避免继续执行底部的 heatingCompleted() / buzzerBeep()
+            break 分事件 6.1.3 - 取消后强制退出主流程
+                System --> User   : returnToStandby()
+                System --> User   : clearAllSettings()
+                note right of System
+                  已取消: 不应执行"叮"提示,
+                  直接返回待机状态。
+                end note
+            end
+        end
+    end
+
+    ' ============================================================
+    ' 分事件 6.2: 加热中强行拉开炉门 (中断后可恢复，使用 opt)
+    ' ============================================================
+    opt 分事件 6.2 - 强行拉开炉门
+        User  -> System : openDoor()
+        System --> User   : safetyShutdown()
+        note right of System
+          毫秒级切断磁控管电源,
+          暂停计时, 转盘停止, 界面显示暂停。
+        end note
+        User  -> System : closeDoor()
+        System --> User   : doorClosed()
+        User  -> System : pressStart()
+        System --> User   : heatingResumed()
+    end
+
+    ' ============================================================
+    ' 分事件 6.3: 温度传感器异常 (致命错误，中断主流程)
+    ' ============================================================
+    ' 【优化】致命异常导致主流程终止，不再执行后续完成步骤，使用 break
+    break 分事件 6.3 - 发生不可恢复的致命异常 (温度传感器故障)
+        System --> User   : emergencyShutdown()
+        System --> User   : displayErrorCode(code : String)
+        System --> User   : buzzerLongBeep()
+        System --> User   : faultProtectionLock()
+        note right of System
+          内部传感器触发:
+          彻底关闭磁控管与转盘,
+          进入故障保护锁定状态。
+          (序列在此强制终止，不执行下方倒计时结束动作)
+        end note
+    end
+
+    ' ============================================================
+    ' 主事件序列 步骤 7-8: 倒计时结束 -> 完成
+    ' ============================================================
+    System --> User   : heatingCompleted()
+    note right of System
+      关闭磁控管, 停止转盘,
+      熄灭照明灯, 炉门自动解锁。
+    end note
+    System --> User   : buzzerBeep()          ' 加热完成提示音
+    System --> User   : displayFinished()
+end
+
+@enduml

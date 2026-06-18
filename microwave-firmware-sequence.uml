@@ -1,0 +1,119 @@
+@startuml microwave-firmware-sequence
+' ============================================================
+' 系统序列图 (System Sequence Diagram, SSD)
+' 目标用例: 更新控制固件 (Update Control Firmware)
+' ============================================================
+
+title 系统序列图 - 更新控制固件 (Update Control Firmware)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+
+skinparam Actor {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+skinparam SequenceLifeLineBorderColor #455A64
+skinparam SequenceGroupBorderColor    #90A4AE
+skinparam SequenceGroupHeaderFontColor #37474F
+
+actor "维修技师\n: Technician"        as Tech
+participant "微波炉系统\n: MicrowaveSystem" as System
+
+' ============================================================
+' 主事件序列 步骤 1: 插入外部设备
+' ============================================================
+Tech  -> System : connectExternalDevice(usbOrCable)
+System --> System : deviceInserted()
+
+' ============================================================
+' 主事件序列 步骤 2: 输入组合键进入固件更新模式
+' ============================================================
+Tech  -> System : longPressCombo(volume + start, 5s)
+System --> System : enterFirmwareUpdateMode()
+System --> Tech   : buzzerUpdateTone()
+System --> Tech   : displayUpdt()
+
+' ============================================================
+' 主事件序列 步骤 4: 验证固件包
+' ============================================================
+System --> System : readFirmwarePackage()
+System --> System : verifyIntegrity()
+System --> System : verifyDigitalSignature()
+note right of System
+  检测外部设备, 验证固件包的
+  完整性和官方数字签名合法性。
+end note
+
+' ============================================================
+' 分事件 4.1: 未检测到有效设备或读取失败
+' ============================================================
+opt 分事件 4.1 - 未检测到有效设备或读取失败
+    System --> System : abortUpdate()
+    System --> Tech   : buzzerShortErrorBeep()
+    System --> Tech   : displayErr1()
+    System --> Tech   : returnToStandby()
+end
+
+' ============================================================
+' 分事件 4.2: 固件包验证失败
+' ============================================================
+opt 分事件 4.2 - 固件包验证失败 (版本不匹配/签名无效/文件损坏)
+    System --> System : rejectUpdate()
+    System --> Tech   : buzzerContinuousErrorBeep()
+    System --> Tech   : displayESign()
+    System --> Tech   : returnToStandby()
+end
+
+' ============================================================
+' 主事件序列 步骤 5: 等待技师确认
+' ============================================================
+System --> Tech   : displayWaitingConfirm()
+Tech  -> System : pressStart()
+
+' ============================================================
+' 主事件序列 步骤 6: 擦除旧固件并写入新固件
+' ============================================================
+System --> System : lockControlPanel()
+System --> System : eraseOldFirmware()
+System --> System : writeNewFirmware()
+note right of System
+  控制面板锁定, 屏蔽其他所有按键,
+  显示屏动态显示更新进度 (0% - 100%)。
+end note
+
+' ============================================================
+' 分事件 6.1: 写入过程中断电/故障/拔线
+' ============================================================
+opt 分事件 6.1 - 写入过程意外断电 / 硬件故障 / 强拔
+    System --> System : updateAbortedByPowerLoss()
+    System --> System : nextBootToBootloader()
+    System --> Tech   : displayBoot()
+    note right of System
+      本次更新失败; 下次通电时,
+      底层独立 Bootloader 接管,
+      强制进入固件恢复模式,
+      闪烁提示 "BOOT",
+      要求重新插入合法固件设备
+      并执行完整更新流程。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 7-8: 更新完成 -> 重启
+' ============================================================
+System --> Tech   : buzzerLongBeep()
+System --> Tech   : displayPass()
+System --> System : reboot()
+System --> System : loadNewFirmware()
+System --> Tech   : returnToStandby()
+
+@enduml

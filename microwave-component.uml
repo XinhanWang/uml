@@ -1,0 +1,136 @@
+@startuml microwave-component
+' ============================================================
+' 运行组件图 (Component Diagram) - 微波炉系统
+' 方法学 : COMET - 系统设计阶段
+' 作用   : 描述系统运行时可独立部署/替换的"组件"以及它们
+'          之间的"提供接口"/"需求接口"装配关系.
+' 风格   : 与既有图保持一致, 白底黑框, 极简, Microsoft YaHei
+' 元件   : 圆角矩形表示组件; 棒棒糖(lollipop)表示提供接口;
+'          套筒(socket)表示需求接口; 虚线箭头表示依赖.
+' 注     : PlantUML 语法:
+'           提供接口: A --( I     (lollipop 出现在 I)
+'           需求接口: I )-- A     (socket 出现在 A)
+' ============================================================
+
+title 运行组件图 - 微波炉系统 (Microwave Oven Component Diagram)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+}
+skinparam interface {
+    BackgroundColor #FFFDE7
+    BorderColor     #000000
+}
+skinparam ArrowColor #000000
+
+left to right direction
+
+' ===== 1. 业务接口契约 =====
+interface "IUserInput\n用户输入"       as IF_UI
+interface "IHeatController\n加热控制"   as IF_HEAT
+interface "ISafetyGuard\n安全防护"     as IF_SAFE
+interface "ILogger\n日志记录"          as IF_LOG
+interface "IDiagnosticService\n诊断"   as IF_DIAG
+interface "IFirmwareManager\n固件管理" as IF_FW
+interface "IHAL\n硬件抽象"            as IF_HAL
+interface "ITimer\n计时服务"           as IF_TIMER
+
+' ===== 2. 应用层组件 =====
+component "UserInterface\n用户界面组件"      as CMP_UI
+component "CookingController\n主控组件"      as CMP_CTRL
+component "SafetyMonitor\n安全监控组件"      as CMP_SAFE
+component "DiagnosticAgent\n诊断代理组件"    as CMP_DIAG
+component "FirmwareUpdater\n固件升级组件"    as CMP_FW
+
+' ===== 3. 服务层组件 =====
+component "LoggerService\n日志服务组件"      as CMP_LOG
+component "TimerService\n计时服务组件"       as CMP_TIMER
+component "HistoryService\n历史服务组件"     as CMP_HIST
+
+' ===== 4. 硬件抽象层组件 =====
+component "HAL\n硬件抽象层"                  as CMP_HAL
+component "MagnetronDriver\n磁控管驱动"      as DRV_MAG
+component "TurntableDriver\n转盘驱动"        as DRV_TURN
+component "LampDriver\n照明灯驱动"           as DRV_LAMP
+component "DoorManager\n炉门管理"            as DRV_DOOR
+component "TempSensorDriver\n温度传感驱动"   as DRV_TEMP
+component "PowerManager\n电源管理"           as DRV_PWR
+
+' ===== 5. 物理硬件 (外部实体) =====
+component "Magnetron\n磁控管"          as HW_MAG
+component "TurntableMotor\n转盘电机"   as HW_TURN
+component "InteriorLamp\n内部灯"      as HW_LAMP
+component "DoorSwitch\n门开关"        as HW_DOOR
+component "TempSensor\n温度传感器"     as HW_TEMP
+component "PowerModule\n电源模块"     as HW_PWR
+
+' ===== 6. 接口暴露 (Provided - 棒棒糖) =====
+CMP_UI    --( IF_UI
+CMP_CTRL  --( IF_HEAT
+CMP_SAFE  --( IF_SAFE
+CMP_LOG   --( IF_LOG
+CMP_DIAG  --( IF_DIAG
+CMP_FW    --( IF_FW
+CMP_HAL   --( IF_HAL
+CMP_TIMER --( IF_TIMER
+
+' ===== 7. 接口消费 (Required - 套筒) =====
+IF_UI     )-- CMP_CTRL
+IF_SAFE   )-- CMP_CTRL
+IF_HAL    )-- CMP_CTRL
+IF_TIMER  )-- CMP_CTRL
+IF_LOG    )-- CMP_CTRL
+IF_DIAG   )-- CMP_CTRL
+IF_FW     )-- CMP_CTRL
+IF_HAL    )-- CMP_DIAG
+IF_LOG    )-- CMP_DIAG
+IF_LOG    )-- CMP_FW
+IF_HAL    )-- CMP_FW
+IF_HAL    )-- CMP_SAFE
+IF_LOG    )-- CMP_SAFE
+IF_SAFE   )-- CMP_UI
+IF_LOG    )-- CMP_UI
+
+' ===== 8. HAL 内部子组件依赖 =====
+CMP_HAL  ..> DRV_MAG  : 委派
+CMP_HAL  ..> DRV_TURN : 委派
+CMP_HAL  ..> DRV_LAMP : 委派
+CMP_HAL  ..> DRV_DOOR : 委派
+CMP_HAL  ..> DRV_TEMP : 委派
+CMP_HAL  ..> DRV_PWR  : 委派
+
+' ===== 9. 驱动与物理硬件 (部署箭头) =====
+DRV_MAG  ..> HW_MAG   : 驱动
+DRV_TURN ..> HW_TURN  : 驱动
+DRV_LAMP ..> HW_LAMP  : 驱动
+DRV_DOOR ..> HW_DOOR  : 读取
+DRV_TEMP ..> HW_TEMP  : 读取
+DRV_PWR  ..> HW_PWR   : 控制
+
+' ===== 10. 注释 =====
+note right of CMP_CTRL
+  主控组件:
+  - 协调加热流程
+  - 状态机: IDLE/READY/COOKING/...
+  - 编排 Safety + UI + HAL
+end note
+
+note bottom of CMP_HAL
+  硬件抽象层:
+  - 屏蔽驱动差异
+  - 上层不感知 GPIO/PWM
+end note
+
+note top of HW_MAG
+  外部物理硬件
+end note
+
+@enduml

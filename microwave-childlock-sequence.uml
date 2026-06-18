@@ -1,0 +1,123 @@
+@startuml microwave-childlock-sequence
+' ============================================================
+' 系统序列图 (System Sequence Diagram, SSD)
+' 目标用例: 管理童锁 (Manage Child Lock)
+' ============================================================
+
+title 系统序列图 - 管理童锁 (Manage Child Lock)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+
+skinparam Actor {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+skinparam SequenceLifeLineBorderColor #455A64
+skinparam SequenceGroupBorderColor    #90A4AE
+skinparam SequenceGroupHeaderFontColor #37474F
+
+actor "用户\n: User"                  as User
+participant "微波炉系统\n: MicrowaveSystem" as System
+
+' ============================================================
+' 主事件序列 步骤 1: 用户长按"暂停/取消"键 3 秒
+' ============================================================
+User  -> System : longPressPauseCancel(duration : 3s)
+System --> User   : longPressDetected()
+note right of System
+  计时达到 3 秒, 识别为童锁锁定指令。
+end note
+
+' ============================================================
+' 分事件 1.1: 若系统处于加热中, 优先进入暂停状态再上锁
+' ============================================================
+opt 分事件 1.1 - 加热中执行长按童锁
+    System --> User   : heatingPaused()
+    note right of System
+      磁控管断电, 转盘停止, 倒计时暂停。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 2: 蜂鸣器长鸣, 显示屏亮起童锁图标
+' ============================================================
+System --> User   : buzzerLongBeep(1s)
+System --> User   : displayChildLockOn()
+
+' ============================================================
+' 主事件序列 步骤 3: 持续屏蔽其他按键
+' ============================================================
+System --> System : enterChildLockState()
+note right of System
+  屏蔽面板上除解锁组合键外的
+  所有按键输入和旋钮触发,
+  显示屏维持锁定图标显示。
+end note
+
+' ============================================================
+' 分事件 3.1: 童锁状态下误触其他按键
+' ============================================================
+opt 分事件 3.1 - 童锁状态下误触非解锁按键
+    User  -> System : pressInvalidKey()
+    System --> User   : invalidKeyRejected()
+    System --> User   : buzzerDoubleBeep()
+    System --> User   : displayChildLockFlash(3)
+    note right of System
+      磁控管和转盘保持静止,
+      锁定图标闪烁 3 次警示。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 4: 用户再次长按"暂停/取消"键 3 秒
+' ============================================================
+User  -> System : longPressPauseCancel(duration : 3s)
+
+' ============================================================
+' 分事件 4.1: 长按未满 3 秒中途松开
+' ============================================================
+opt 分事件 4.1 - 中途松开按键 (未满 3 秒)
+    User  -> System : releaseKey()
+    System --> System : abortUnlock()
+    note right of System
+      计时清零, 解锁中止,
+      依然保持在童锁锁定状态,
+      不发出任何状态变更提示。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 5: 蜂鸣器短提示, 童锁图标熄灭, 恢复待机
+' ============================================================
+System --> User   : longPressConfirmed()
+System --> User   : buzzerShortBeep()
+System --> User   : displayChildLockOff()
+System --> User   : returnToStandby()
+
+' ============================================================
+' 分事件 5.1: 童锁状态下强行拉开炉门
+' ============================================================
+opt 分事件 5.1 - 童锁状态下强行拉开炉门
+    User  -> System : openDoor()
+    System --> User   : safetyShutdown()
+    System --> User   : displayDoorOpenWithLock()
+    note right of System
+      硬件联动切断微波电源,
+      闪烁显示"门开"与"童锁"图标,
+      在未解除童锁和未关闭炉门前
+      不允许任何后续加热操作。
+    end note
+    User  -> System : closeDoor()
+    System --> User   : doorClosed()
+end
+
+@enduml

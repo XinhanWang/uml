@@ -1,0 +1,102 @@
+@startuml microwave-design-main
+' ============================================================
+' 设计类图 - 微波炉主控与核心类
+' 方法学 : COMET - 系统设计阶段
+' 角色   : 展示 MicrowaveOven 顶层组合关系与对外接口
+' 详见   : 各子系统拆分图 (ui / safety / controller / support / hardware)
+' ============================================================
+
+title 微波炉系统 - 主控与核心类图
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 60
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    AttributeFontColor #000000
+    MethodFontColor    #000000
+}
+skinparam ArrowColor #000000
+skinparam InterfaceBackgroundColor #FFFDE7
+skinparam EnumBackgroundColor      #F1F8E9
+
+' ============================================================
+' 接口 (供外部子系统访问的契约)
+' ============================================================
+interface "IHeatController\n加热控制接口" as IHeatCtrl {
+    + startHeating(food : Food, mode : CookingMode) : void
+    + stopHeating() : void
+    + getCurrentPower() : Watt
+}
+
+interface "IDiagnosticService\n诊断服务接口" as IDiag {
+    + runSelfCheck() : DiagnosticReport
+    + getFirmwareVersion() : String
+}
+
+' ============================================================
+' 枚举
+' ============================================================
+enum CookingMode <<enum>> {
+    HIGH
+    MEDIUM
+    LOW
+    DEFROST
+    GRILL
+}
+
+' ============================================================
+' 顶层主类 : MicrowaveOven
+' ============================================================
+class "MicrowaveOven\n微波炉(主类)" as MW {
+    - model : String
+    - serialNumber : String
+    + MicrowaveOven(model : String, sn : String)
+    + powerOn() : void
+    + powerOff() : void
+    + cook(food : Food, mode : CookingMode, duration : int) : void
+    + cancel() : void
+    + runSelfCheck() : DiagnosticReport
+    + exportLogs() : List<LogEntry>
+    + updateFirmware(pkg : FirmwarePackage) : void
+    + getDoor() : Door
+    + getControlPanel() : ControlPanel
+    + getMagnetron() : Magnetron
+    + getTimer() : Timer
+}
+
+class "Food\n食物" as Food {
+    - name : String
+    - weightG : double
+    - recommendedMode : CookingMode
+    + Food(name, weight, mode)
+    + getName() : String
+    + getWeightG() : double
+}
+
+' ============================================================
+' 关系 - 组合与聚合
+' ============================================================
+MW "1" *-- "1" MicrowaveController : 控制 >
+MW "1" *-- "1" Door                 : 门 >
+MW "1" *-- "1" ControlPanel         : 面板 >
+MW "1" *-- "1" Magnetron            : 磁控管 >
+MW "1" *-- "1" InteriorLamp         : 照明灯 >
+MW "1" *-- "1" TemperatureSensor    : 温度传感器 >
+MW "1" *-- "1" Timer                : 计时器 >
+MW "1" *-- "1" SafetyGuard          : 安全防护 >
+MW "1" *-- "1" MicrowaveLogger      : 日志 >
+MW "1" *-- "1" DiagnosticService    : 诊断 >
+MW "1" *-- "1" FirmwareManager      : 固件 >
+MW "1" o-- "0..*" Food              : 容纳 >
+
+' 接口实现
+MicrowaveController ..|> IHeatCtrl
+MicrowaveController ..|> IDiag
+
+@enduml

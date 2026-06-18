@@ -1,0 +1,117 @@
+@startuml microwave-faultlog-sequence
+' ============================================================
+' 系统序列图 (System Sequence Diagram, SSD)
+' 目标用例: 查看故障日志 (View Fault Log)
+' ============================================================
+
+title 系统序列图 - 查看故障日志 (View Fault Log)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+
+skinparam Actor {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+skinparam SequenceLifeLineBorderColor #455A64
+skinparam SequenceGroupBorderColor    #90A4AE
+skinparam SequenceGroupHeaderFontColor #37474F
+
+actor "维修技师\n: Technician"        as Tech
+participant "微波炉系统\n: MicrowaveSystem" as System
+
+' ============================================================
+' 主事件序列 步骤 1: 输入维修组合键
+' ============================================================
+Tech  -> System : enterMaintenanceMode(combo : KeyCombo, 5s)
+System --> Tech   : comboValidated()
+
+' ============================================================
+' 分事件 1.1: 组合键错误或长按时间不足
+' ============================================================
+opt 分事件 1.1 - 组合键错误或长按未达规定时间
+    Tech  -> System : releaseKeyEarly() \n/ 或输入错误组合
+    System --> System : rejectEntry()
+    System --> Tech   : remainInStandby()
+    note right of System
+      判定输入无效, 不响应进入维修模式,
+      保持正常待机状态。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 2: 进入维修诊断模式
+' ============================================================
+System --> Tech   : buzzerDiagnosticTone()
+System --> Tech   : displayDiag()
+
+' ============================================================
+' 主事件序列 步骤 3: 技师选择"查看故障日志"
+' ============================================================
+Tech  -> System : selectViewFaultLog()
+System --> System : selectMenuItem("查看故障日志")
+
+' ============================================================
+' 主事件序列 步骤 4-5: 读取 NVM, 按时间倒序显示
+' ============================================================
+System --> System : readFromNVM()
+System --> Tech   : displayLogEntries(entries : List)
+
+note right of System
+  按时间倒序 (最新记录优先) 显示故障代码,
+  例如交替显示 "E1" 和 "01" 代表
+  温度传感器故障和发生次数。
+end note
+
+' ============================================================
+' 分事件 4.1: NVM 中无任何故障记录
+' ============================================================
+opt 分事件 4.1 - NVM 中无故障日志
+    System --> Tech   : displayNone()
+    note right of System
+      显示屏显示 "NULL" 或 "NONE",
+      提示当前无故障记录, 技师可直接退出。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 6: 翻页查看
+' ============================================================
+loop 主事件步骤 6 - 翻页浏览
+    Tech  -> System : pageNext() 或 pagePrev()
+    System --> Tech   : displayLogEntry(entry : LogEntry)
+end
+
+' ============================================================
+' 分事件 6.1: 清除历史日志
+' ============================================================
+opt 分事件 6.1 - 长按"确认/启动" 3 秒清除日志
+    Tech  -> System : longPressConfirm(3s)
+    System --> System : clearAllLogs()
+    System --> Tech   : buzzerLongBeep()
+    System --> Tech   : displayClr()
+    System --> Tech   : returnToEmptyLogState()
+    note right of System
+      清空 NVM 中所有故障日志,
+      闪烁显示 "CLR" 提示清除成功,
+      返回无日志状态 (返回 4.1.1)。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 7-8: 退出日志查看
+' ============================================================
+Tech  -> System : pressPauseCancel()
+System --> System : exitMaintenanceMode()
+System --> Tech   : buzzerShortBeep()
+System --> Tech   : returnToStandby()
+
+@enduml

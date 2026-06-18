@@ -1,0 +1,174 @@
+@startuml microwave-design-support
+' ============================================================
+' 设计类图 - 诊断 / 日志 / 固件 子系统
+' 职责   : 自检、日志记录、固件升级与回滚
+' 详见   : microwave-design-main.uml (顶层)
+' ============================================================
+
+title 诊断与支持子系统 - 日志/诊断/固件类图
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    AttributeFontColor #000000
+    MethodFontColor    #000000
+}
+skinparam ArrowColor #000000
+skinparam InterfaceBackgroundColor #FFFDE7
+skinparam EnumBackgroundColor      #F1F8E9
+
+' ============================================================
+' 接口
+' ============================================================
+interface "ILogger\n日志接口" as ILogger {
+    + info(msg : String) : void
+    + warn(msg : String) : void
+    + error(msg : String, e : Exception) : void
+    + readAll() : List<LogEntry>
+}
+
+interface "IDiagnosticService\n诊断服务接口" as IDiag {
+    + runSelfCheck() : DiagnosticReport
+    + getFirmwareVersion() : String
+}
+
+' ============================================================
+' 枚举
+' ============================================================
+enum LogLevel <<enum>> {
+    DEBUG
+    INFO
+    WARN
+    ERROR
+}
+
+enum HealthStatus <<enum>> {
+    PASS
+    WARN
+    FAIL
+}
+
+enum FwState <<enum>> {
+    STABLE
+    STAGED
+    VERIFIED
+    COMMITTED
+    ROLLBACK
+}
+
+' ============================================================
+' 日志子系统
+' ============================================================
+class "MicrowaveLogger\n日志器" as MWLogger {
+    - sink : LogSink
+    - ringBuffer : RingBuffer<LogEntry>
+    - seq : long = 0
+    + info(msg : String) : void
+    + warn(msg : String) : void
+    + error(msg : String, e : Exception) : void
+    + readAll() : List<LogEntry>
+    + exportTo(sink : LogSink) : void
+}
+
+class "LogEntry\n日志条目" as LogEntry {
+    - seq : long
+    - level : LogLevel
+    - timestamp : DateTime
+    - message : String
+    + LogEntry(seq, level, ts, msg)
+}
+
+class "LogSink\n日志落点" as LogSink {
+    <<abstract>>
+    + write(entry : LogEntry) : void {abstract}
+    + flush() : void
+}
+
+class "FileLogSink\n文件落点" as FileSink {
+    - path : String
+    + FileLogSink(path : String)
+    + write(entry : LogEntry) : void
+    + flush() : void
+}
+
+' ============================================================
+' 诊断子系统
+' ============================================================
+class "DiagnosticService\n诊断服务" as Diag {
+    - door : Door
+    - magnetron : Magnetron
+    - turntable : Turntable
+    - lamp : InteriorLamp
+    - tempSensor : TemperatureSensor
+    - firmware : FirmwareManager
+    + runSelfCheck() : DiagnosticReport
+    + runSubTest(name : String, body : Callable) : SubResult
+}
+
+class "DiagnosticReport\n诊断报告" as DiagReport {
+    - items : List<SubResult>
+    - overall : HealthStatus
+    + addItem(r : SubResult) : void
+    + getOverall() : HealthStatus
+    + getItems() : List<SubResult>
+}
+
+class "SubResult\n子项结果" as SubResult {
+    - name : String
+    - pass : boolean
+    - message : String
+    + SubResult(name, pass, msg)
+    + isPass() : boolean
+}
+
+' ============================================================
+' 固件子系统
+' ============================================================
+class "FirmwareManager\n固件管理" as FW {
+    - currentVersion : String
+    - stagedPkg : FirmwarePackage
+    - state : FwState
+    + getCurrentVersion() : String
+    + stage(pkg : FirmwarePackage) : void
+    + verify(pkg : FirmwarePackage) : boolean
+    + commit() : void
+    + rollback() : void
+    + getState() : FwState
+}
+
+class "FirmwarePackage\n固件包" as FwPkg {
+    - version : String
+    - checksum : String
+    - payload : byte[]
+    - signatureValid : boolean
+    + FirmwarePackage(version, checksum, payload, sig)
+    + getVersion() : String
+    + isSignatureValid() : boolean
+}
+
+' ============================================================
+' 关系
+' ============================================================
+MWLogger ..|> ILogger
+Diag ..|> IDiag
+
+MWLogger "1" --> "1" LogSink      : 写入 >
+FileSink --|> LogSink             : 继承 >
+MWLogger "1" o-- "0..*" LogEntry  : 缓冲 >
+MWLogger ..> LogLevel             : 标注 >
+
+Diag "1" --> "1" DiagReport       : 生成 >
+DiagReport "1" o-- "0..*" SubResult : 累积 >
+Diag ..> HealthStatus             : 汇总 >
+
+FW "1" --> "0..1" FwPkg           : 待升级包 >
+FW ..> FwState                    : 状态机 >
+
+@enduml

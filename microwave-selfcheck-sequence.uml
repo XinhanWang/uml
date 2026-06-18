@@ -1,0 +1,126 @@
+@startuml microwave-selfcheck-sequence
+' ============================================================
+' 系统序列图 (System Sequence Diagram, SSD)
+' 目标用例: 执行系统自检 (Execute System Self-Check)
+' ============================================================
+
+title 系统序列图 - 执行系统自检 (Execute System Self-Check)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+
+skinparam Actor {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+skinparam SequenceLifeLineBorderColor #455A64
+skinparam SequenceGroupBorderColor    #90A4AE
+skinparam SequenceGroupHeaderFontColor #37474F
+
+actor "维修技师\n: Technician"        as Tech
+participant "微波炉系统\n: MicrowaveSystem" as System
+
+' ============================================================
+' 主事件序列 步骤 1: 输入组合键进入维护模式
+' ============================================================
+Tech  -> System : enterMaintenanceMode(combo : KeyCombo)
+System --> Tech   : maintenanceModeEntered()
+note right of System
+  蜂鸣器发出特定长提示音,
+  显示屏显示 "TEST" 字样,
+  系统进入自检准备状态。
+end note
+
+' ============================================================
+' 主事件序列 步骤 3: 技师按下"启动/开始"触发自检
+' ============================================================
+Tech  -> System : pressStart()
+System --> System : startSelfCheck()
+
+' ============================================================
+' 主事件序列 步骤 4: 依次检测核心硬件
+' ============================================================
+System --> System : checkDoorMicroSwitch()
+System --> System : checkTemperatureSensor()
+System --> System : checkCoolingFan()
+System --> System : checkTurntableMotor()
+System --> System : checkMagnetronConnectivity()
+note right of System
+  按预定程序依次检测各项核心硬件
+  (炉门微动开关 / 温度传感器 /
+   散热风扇 / 转盘电机 / 磁控管连通性)。
+end note
+
+' ============================================================
+' 分事件 4.1: 发现硬件异常
+' ============================================================
+opt 分事件 4.1 - 自检中发现硬件异常
+    System --> System : abortRemainingTests()
+    System --> Tech   : buzzerTripleBeep()
+    System --> Tech   : displayFaultCode(code : String)
+    note right of System
+      例如 E-01 = 温度传感器故障,
+           E-02 = 微动开关异常。
+      显示屏持续闪烁该故障代码。
+    end note
+end
+
+' ============================================================
+' 分事件 4.2: 自检中炉门被打开
+' ============================================================
+opt 分事件 4.2 - 自检中炉门被打开
+    System --> System : hardwareCutoff()
+    System --> Tech   : displayDoorOpen()
+    System --> Tech   : selfCheckAborted()
+    note right of System
+      硬件联动切断所有高压及电机电源,
+      自检流程强制中断。
+    end note
+    Tech  -> System : closeDoor()
+    System --> Tech   : returnToReadyState()
+end
+
+' ============================================================
+' 主事件序列 步骤 5: 全部通过 -> 显示 PASS
+' ============================================================
+alt 主事件步骤 5 - 全部通过
+    System --> Tech   : buzzerLongBeep()
+    System --> Tech   : displayPass()
+else 已有故障 (4.1)
+    ' 此处表示流程已在 4.1 分支中提前终止
+end
+
+' ============================================================
+' 主事件序列 步骤 6: 退出自检
+' ============================================================
+alt 主事件步骤 6 - 主动取消
+    Tech  -> System : pressPauseCancel()
+    System --> Tech   : selfCheckExited()
+else 主事件步骤 7 - 60 秒无操作自动退出
+    System --> System : autoExitTimeout(60s)
+end
+
+' ============================================================
+' 分事件 6.1: 自检中技师主动取消
+' ============================================================
+opt 分事件 6.1 - 自检中技师主动取消
+    Tech  -> System : pressPauseCancel()
+    System --> System : abortTests()
+    System --> Tech   : returnToStandby()
+    note right of System
+      立即中止测试, 安全关闭所有活动部件,
+      退出自检模式返回待机。
+    end note
+end
+
+System --> Tech   : returnToStandby()
+
+@enduml

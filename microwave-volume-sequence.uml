@@ -1,0 +1,96 @@
+@startuml microwave-volume-sequence
+' ============================================================
+' 系统序列图 (System Sequence Diagram, SSD)
+' 目标用例: 调节提示音量 (Adjust Prompt Volume)
+' ============================================================
+
+title 系统序列图 - 调节提示音量 (Adjust Prompt Volume)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+
+skinparam Participant {
+    BackgroundColor #E3F2FD
+    BorderColor     #1E88E5
+    FontColor       #0D47A1
+}
+
+skinparam Actor {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+skinparam SequenceLifeLineBorderColor #455A64
+skinparam SequenceGroupBorderColor    #90A4AE
+skinparam SequenceGroupHeaderFontColor #37474F
+
+actor "用户\n: User"                  as User
+participant "微波炉系统\n: MicrowaveSystem" as System
+
+' ============================================================
+' 主事件序列 步骤 1: 用户按下"音量/设置"按钮, 进入音量调节状态
+' ============================================================
+User  -> System : pressVolumeSetting()
+System --> User   : enterVolumeAdjustMode()
+
+' ============================================================
+' 主事件序列 步骤 2: 系统显示当前音量等级并闪烁提示
+' ============================================================
+System --> User   : displayCurrentLevel(level : Integer)
+note right of System
+  显示当前音量(如 "VOL 3"),
+  闪烁提示进入音量调节模式。
+end note
+
+' ============================================================
+' 主事件序列 步骤 3: 用户通过旋钮或按键调节音量
+' ============================================================
+loop 主事件步骤 3 - 反复调节音量
+    User  -> System : adjustVolume(level : Integer)
+    System --> User   : volumePreview(level)
+    System --> User   : buzzerBeepPreview(level)
+    note right of System
+      每次切换音量等级, 蜂鸣器以
+      当前所选音量鸣叫一声 (静音时不鸣)。
+    end note
+end
+
+' ============================================================
+' 分事件 3.1: 用户按"暂停/取消"放弃修改
+' ============================================================
+opt 分事件 3.1 - 用户按"暂停/取消"放弃修改
+    User  -> System : pressPauseCancel()
+    System --> User   : volumeAdjustCancelled()
+    note right of System
+      放弃本次修改, 不保存当前调整,
+      恢复至调节前的原音量, 返回待机。
+    end note
+end
+
+' ============================================================
+' 主事件序列 步骤 5: 用户确认 (或 5 秒无操作自动确认)
+' ============================================================
+alt 分事件 5.1 - 用户选择静音 (0 级)
+    User  -> System : confirmMute()
+    System --> User   : muteModeSet()
+    note right of System
+      步骤 4 中不发出试听鸣叫;
+      保存后除紧急故障报警外, 其余提示音均静音。
+    end note
+else 主事件步骤 5 - 正常音量确认
+    alt 用户主动按下"确认/启动"
+        User  -> System : pressConfirm()
+    else 5 秒无操作自动确认
+        System --> System : autoConfirmTimeout()
+    end
+end
+
+' ============================================================
+' 主事件序列 步骤 6: 系统保存音量配置至 NVM
+' ============================================================
+System --> User   : saveToNVM(volume : Integer)
+System --> User   : displaySaveSuccess()
+System --> User   : returnToStandby()
+
+@enduml

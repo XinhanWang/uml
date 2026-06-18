@@ -1,0 +1,188 @@
+@startuml microwave-control-state
+' ============================================================
+' 控制状态图 (Control State Diagram)
+' 目标对象: MicrowaveController (主控制器)
+' 作用   : 描述主控制器在 OvenState 枚举所列各状态间的
+'          转移条件、entry/do/exit 动作, 以及守卫条件.
+'          与 microwave-heat-state.uml (用例状态图) 互补:
+'            - 本图关注"控制器"对象本身的状态机视角
+'            - 用例状态图关注"加热食物"业务对象的状态
+' ============================================================
+
+title 控制状态图 - MicrowaveController 主控制器 (Control State Diagram)
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 55
+
+skinparam State {
+    BackgroundColor         #E3F2FD
+    BorderColor             #1E88E5
+    FontColor               #0D47A1
+    FontStyle               bold
+}
+skinparam ArrowColor           #455A64
+skinparam Note {
+    BackgroundColor #FFF9C4
+    BorderColor     #FBC02D
+}
+
+' ============================================================
+' 状态定义 (与 OvenState 枚举一一对应)
+'   IDLE, READY, COOKING, PAUSED, FINISHED, FAULT, LOCKED, SELF_CHECK
+' ============================================================
+
+state IDLE as "IDLE\n待机"
+state READY as "READY\n就绪"
+state COOKING as "COOKING\n加热中"
+state PAUSED as "PAUSED\n暂停"
+state FINISHED as "FINISHED\n完成"
+state FAULT as "FAULT\n故障"
+state LOCKED as "LOCKED\n童锁"
+state SELF_CHECK as "SELF_CHECK\n自检"
+
+' ============================================================
+' 1) IDLE - 初始 / 终态
+' ============================================================
+[*] --> IDLE
+
+IDLE : 控制器已上电, 等待用户输入
+IDLE : entry / 清空 CookJob, 熄灭内部灯
+IDLE : exit  / log("leaving idle")
+
+IDLE --> READY      : powerOn() [doorClosed]\n/ 屏显"待机", 点亮指示
+IDLE --> LOCKED     : longPress(3s) [分事件 1.1 童锁]\n/ 蜂鸣长鸣 1s, 显示锁标志
+IDLE --> SELF_CHECK : longPress(5s) [工程组合键]\n/ 蜂鸣进入音, 显示"TEST"
+
+' ============================================================
+' 2) READY - 等待参数
+' ============================================================
+READY : 门已关, 等待用户设置参数
+READY : entry / 点亮内部灯, 准备接收 setMode/setDuration
+READY : do    / 监听按键 (KeyEvent)
+READY : exit  / 清空已设参数
+
+READY --> READY   : setMode(m)\n/ 更新显示
+READY --> READY   : setDuration(sec)\n/ 更新显示
+READY --> READY   : setPowerLevel(p)\n/ 更新显示 (可选)
+READY --> READY   : pressShortcut(k) [分事件 3.1]\n/ 自动套用预设时长与功率
+
+READY --> COOKING : pressStart() [duration > 0]\n/ 创建 CookJob, log("start")
+READY --> READY   : pressStart() [duration == 0, 分事件 5.1]\n/ playErrorTone, 屏闪 "请输入时间"
+READY --> IDLE    : powerOff() [用户关闭电源]\n/ 全部清理, 回到 IDLE
+READY --> LOCKED  : longPress(3s) [童锁组合键]\n/ 保存当前设置, 进入童锁
+READY --> IDLE    : openDoor() [用户取放食物]\n/ 解除任何已设参数
+
+' ============================================================
+' 3) COOKING - 复合状态, 内部展开 do/tick
+' ============================================================
+state COOKING {
+    state "倒计时运行\nCountingDown" as CD
+
+    [*] --> CD
+
+    CD : entry / 锁定炉门, 启动磁控管, 启动转盘, 启动计时器
+    CD : do    / 每秒 tick(): 递减 remaining, 读温度, 更新显示
+    CD : exit  / 停止磁控管, 停止转盘, 关闭计时器
+
+    CD --> CD : tick() [remaining > 0]\n/ 屏幕倒计时刷新
+
+    note right of CD
+      复合状态内部活动:
+      - onTick -> IF_UI.showDisplay
+      - 温度采样 -> SafetyGuard.onTick
+    end note
+}
+
+COOKING : entry / 通知监听者 onStateChanged(COOKING)
+COOKING : do    / tick() (由 TimerService 1Hz 驱动)
+COOKING : exit  / 通知监听者 onStateChanged(<next>)
+
+' 离开 COOKING
+COOKING --> PAUSED  : pressPauseCancel() [分事件 6.1]\n/ 停磁控管, 计时暂停, 解锁门
+COOKING --> PAUSED  : doorForcedOpen() [分事件 6.2]\n/ 硬件毫秒级切断, 计时暂停
+COOKING --> FAULT   : temperatureFault() [分事件 6.3]\n/ 紧急中止, 显示 E1, 长鸣
+COOKING --> FINISHED: countdownExpired() [主事件步骤 7]\n/ 关闭磁控管, 解锁, 蜂鸣
+
+' ============================================================
+' 4) PAUSED - 暂停
+' ============================================================
+PAUSED : entry / 停磁控管, 停转盘, 解锁炉门
+PAUSED : do    / 保留 CookJob.elapsedSec
+PAUSED : exit  / log("leaving paused")
+
+PAUSED --> COOKING  : pressStart() [分事件 6.1.2]\n/ 恢复计时, 锁定门, 启动磁控管
+PAUSED --> IDLE     : pressPauseCancel() [分事件 6.1.3]\n/ 清除 CookJob, 恢复待机
+PAUSED --> FAULT    : temperatureFault() [分事件 6.3.1]\n/ 立即停磁控管, 显示 E1
+PAUSED --> IDLE     : openDoor() [用户取放食物]\n/ 保留设置, 仅回到 READY 准备状态
+PAUSED --> LOCKED   : longPress(3s) [童锁组合键]\n/ 保留设置, 同时上锁
+
+' 简化的 openDoor 出口 (从 PAUSED -> READY, 因为门开后将要求重设)
+PAUSED --> READY    : openDoor() / 解锁门, 等待关门
+
+' ============================================================
+' 5) FINISHED - 完成 (临时状态, 提示后回 IDLE/READY)
+' ============================================================
+FINISHED : entry / playEndMelody(), displayFinished(), history.add()
+FINISHED : exit  / log("cooking finished")
+
+FINISHED --> IDLE    : openDoor() [用户取食物]\n/ 通知监听者 onFinished
+FINISHED --> IDLE    : pressCancel()\n/ 用户手动确认
+FINISHED --> READY   : pressStart() [duration == 0]\n/ 直接开始新一轮 (快捷键复用)
+
+' ============================================================
+' 6) FAULT - 故障保护 (终态, 需自检修复)
+' ============================================================
+FAULT : entry / 彻底切断磁控管, 停转盘, 锁定面板, 蜂鸣长鸣, 显示错误码 E1/E2
+FAULT : do    / 屏蔽所有按键 (除工程组合键)
+FAULT : exit  / log fault to FaultLog
+
+FAULT --> SELF_CHECK : longPress(5s) [工程组合键]\n/ 进入自检诊断
+FAULT --> IDLE       : powerOff() + powerOn() [硬重启]\n/ 复位到出厂默认
+
+' 终态标记 (通过 powerOff 退出)
+FAULT --> [*] : powerOff() [彻底关机]
+
+' ============================================================
+' 7) LOCKED - 童锁
+' ============================================================
+LOCKED : entry / 屏蔽除解锁组合外的所有按键, 显示锁标志
+LOCKED : do    / 误触 -> 蜂鸣双短音, 锁标志闪烁 3 次
+LOCKED : exit  / 恢复按键响应, 熄灭锁标志
+
+LOCKED --> IDLE     : longPress(3s) [解锁组合键]\n/ 蜂鸣短音, 恢复标准待机
+LOCKED --> PAUSED   : 加热中被锁 [分事件 1.1.1]\n/ 出 COOKING 时被锁 -> 直接进入 PAUSED+LOCKED
+
+' ============================================================
+' 8) SELF_CHECK - 维修自检
+' ============================================================
+SELF_CHECK : entry / 进入工程模式, 显示 "TEST", 屏蔽常规按键
+SELF_CHECK : do    / 依次检测: 门开关, 温度传感器, 风扇, 转盘, 磁控管
+SELF_CHECK : exit  / 退出工程模式, 蜂鸣退出音
+
+SELF_CHECK --> IDLE     : pressStart() [全部通过]\n/ 蜂鸣长鸣, 显示 "PASS"
+SELF_CHECK --> FAULT    : 检测到异常 [分事件 4.1]\n/ 显示对应 E-01/E-02, 蜂鸣三短音
+SELF_CHECK --> IDLE     : pressCancel() [技师主动中止]\n/ 安全关闭, 退出工程模式
+SELF_CHECK --> IDLE     : doorOpened() [分事件 4.2]\n/ 硬件断路, 强制中断
+
+' ============================================================
+' 注释: 与用例状态图的关系
+' ============================================================
+note bottom of COOKING
+  对应"加热食物"用例:
+  - COOKING 等价于用例状态图的"加热中"
+  - PAUSED   等价于"加热暂停" / "安全中断"
+  - FINISHED 等价于"加热完成"
+  - FAULT    等价于"故障保护锁定"
+end note
+
+note top of LOCKED
+  LOCKED 可与 COOKING/PAUSED/IDLE/READY
+  形成"二维"组合状态:
+  - 加热中被锁: COOKING -> PAUSED + LOCKED
+  - 待机被锁:   IDLE    -> LOCKED
+end note
+
+@enduml

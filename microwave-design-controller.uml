@@ -1,0 +1,144 @@
+@startuml microwave-design-controller
+' ============================================================
+' 设计类图 - 加热与控制子系统
+' 职责   : 主控制器、烹饪任务、状态机、烹饪历史
+' 详见   : microwave-design-main.uml (顶层)
+' ============================================================
+
+title 加热与控制子系统 - 主控制器类图
+
+skinparam shadowing false
+skinparam DefaultFontName "Microsoft YaHei"
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor     #000000
+    FontColor       #000000
+    AttributeFontColor #000000
+    MethodFontColor    #000000
+}
+skinparam ArrowColor #000000
+skinparam InterfaceBackgroundColor #FFFDE7
+skinparam EnumBackgroundColor      #F1F8E9
+
+' ============================================================
+' 接口
+' ============================================================
+interface "IHeatController\n加热控制接口" as IHeatCtrl {
+    + startHeating(food : Food, mode : CookingMode) : void
+    + stopHeating() : void
+    + getCurrentPower() : Watt
+}
+
+' ============================================================
+' 枚举
+' ============================================================
+enum CookingMode <<enum>> {
+    HIGH
+    MEDIUM
+    LOW
+    DEFROST
+    GRILL
+}
+
+enum OvenState <<enum>> {
+    IDLE
+    READY
+    COOKING
+    PAUSED
+    FINISHED
+    FAULT
+    LOCKED
+    SELF_CHECK
+}
+
+enum CookingResult <<enum>> {
+    COMPLETED
+    CANCELLED
+    FAULT
+}
+
+' ============================================================
+' 类
+' ============================================================
+class "MicrowaveController\n主控制器" as Ctrl {
+    - state : OvenState
+    - cookJob : CookJob
+    - history : CookingHistory
+    - safetyGuard : SafetyGuard
+    - logger : MicrowaveLogger
+    - diagService : DiagnosticService
+    - firmware : FirmwareManager
+    - listeners : List<ICookingListener>
+    + start(food : Food, mode : CookingMode, sec : int) : void
+    + pause() : void
+    + resume() : void
+    + cancel() : void
+    + tick() : void
+    + getState() : OvenState
+    + addListener(l : ICookingListener) : void
+}
+
+class "CookJob\n烹饪任务" as CookJob {
+    - food : Food
+    - mode : CookingMode
+    - power : Watt
+    - durationSec : int
+    - elapsedSec : int = 0
+    + CookJob(food, mode, power, sec)
+    + tick() : boolean
+    + getProgress() : double
+    + isFinished() : boolean
+    + getRemainingSec() : int
+}
+
+class "CookingHistory\n烹饪历史" as History {
+    - records : List<CookRecord>
+    + addRecord(r : CookRecord) : void
+    + getAll() : List<CookRecord>
+    + clear() : void
+}
+
+class "CookRecord\n烹饪记录" as CookRecord {
+    - startTime : DateTime
+    - durationSec : int
+    - mode : CookingMode
+    - result : CookingResult
+    + CookRecord(start, dur, mode, result)
+}
+
+class "ICookingListener\n烹饪监听者" as ICookListener {
+    + onStateChanged(s : OvenState) : void
+    + onTick(remaining : int) : void
+    + onFinished(result : CookingResult) : void
+}
+
+class "Food\n食物" as Food {
+    - name : String
+    - weightG : double
+    - recommendedMode : CookingMode
+    + Food(name, weight, mode)
+    + getName() : String
+    + getWeightG() : double
+    + getRecommendedMode() : CookingMode
+}
+
+' ============================================================
+' 关系
+' ============================================================
+Ctrl ..|> IHeatCtrl
+Ctrl "1" --> "1" CookJob        : 持有 >
+Ctrl "1" --> "1" History        : 追加 >
+Ctrl "1" --> "1" SafetyGuard    : 询问 >
+Ctrl "1" --> "1" MicrowaveLogger : 记录 >
+Ctrl ..> ICookListener           : 通知 >
+Ctrl ..> OvenState               : 状态机 >
+CookJob "1" --> "1" Food         : 加热 >
+CookJob ..> CookingMode          : 参数 >
+CookRecord "1" --> "1" CookingResult : 结果 >
+History "1" o-- "0..*" CookRecord : 累积 >
+
+@enduml
